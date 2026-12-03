@@ -113,7 +113,8 @@ class ArrayPSFTransform:
         neighborhood_width: int
             an odd positive number indicating the size of the neighborhood used for filling saturated pixels
         normalization_coefficient
-            a scalar multiplied to the final image to normalize due to to the overlapping regions and apodizataion
+            an extra scalar multiplied into the final image. Overlap and apodization are already normalized
+            by the accumulated window weight, so this defaults to 1.
         Returns
         -------
         np.ndarray
@@ -172,10 +173,19 @@ class ArrayPSFTransform:
         patches = np.abs(scipy.fft.ifft2(patches * self._transfer_kernel.values, workers=8))
         patches = patches * full_apodization_window
 
+        # Weighted overlap-add: each patch is windowed twice (before the FFT and after the inverse FFT), so it
+        # contributes with weight window**2. The summed weight is only constant for some coverings
+        # (e.g. sample_rate=3), so normalize by the accumulated weight. Otherwise the output has a
+        # grid-locked gain pattern that biases star centroids toward patch centers.
         reconstructed_image = np.zeros_like(padded_image)
+        weight = np.zeros_like(padded_image)
+        window_weight = full_apodization_window[0] ** 2
         for coordinate, patch in zip(self.coordinates, patches, strict=True):
-            reconstructed_image[slice_padded_image(coordinate)[0], slice_padded_image(coordinate)[1]] += patch
+            patch_slice = slice_padded_image(coordinate)
+            reconstructed_image[patch_slice] += patch
+            weight[patch_slice] += window_weight
 
+        np.divide(reconstructed_image, weight, out=reconstructed_image, where=weight > 0)
         reconstructed_image *= normalization_coefficient
 
         # restore the saturated values to their value before correction was applied

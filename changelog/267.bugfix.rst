@@ -1,0 +1,1 @@
+Fixed ``ArrayPSFTransform.apply`` shifting star centroids by up to ~1 px when the patch windows do not sum to a flat weight (e.g. the default ``sample_rate=2``). Overlapping patches are now normalized by their accumulated window weight.

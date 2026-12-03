@@ -44,7 +44,7 @@ def test_transform_apply():
     image = np.zeros((2048, 2048), dtype=dtype)
     image[500:1000, 200:400] = 1
 
-    out = t.apply(image, normalization_coefficient=(8/9)**2)
+    out = t.apply(image)
 
     assert np.allclose(image, out, atol=1E-3)
 
@@ -68,7 +68,7 @@ def test_transform_apply_with_saturation():
     image[500:1000, 200:400] = 1
     image[800, 800] = 100
 
-    out = t.apply(image.copy(), saturation_threshold=10, normalization_coefficient=(8/9)**2)
+    out = t.apply(image.copy(), saturation_threshold=10)
 
     assert np.allclose(image, out, atol=1E-3)
     assert out[800, 800] == 100
@@ -107,3 +107,22 @@ def test_transform_compare_to_array_fails():
 
     with pytest.raises(TypeError):
         _ = transform == np.zeros((50, 50))
+
+
+@pytest.mark.parametrize("sample_rate", [2, 3])
+@pytest.mark.parametrize("size", [32, 33])
+def test_identity_transform_preserves_flat_image_and_centroids(sample_rate, size):
+    """Overlap-add must not leave a gain pattern, which would shift star centroids, for any covering."""
+    shape = (256, 256)
+    covering = [tuple(t) for t in calculate_covering(shape, size, sample_rate=sample_rate)]
+    identity = ArrayPSFTransform(IndexedCube(covering, np.ones((len(covering), size, size), dtype=complex)))
+
+    flat = identity.apply(np.ones(shape))
+    assert np.allclose(flat, 1, atol=1E-6)
+
+    yy, xx = np.mgrid[:shape[0], :shape[1]]
+    for center in (120.0, 126.3, 131.7):
+        star = np.exp(-((yy - center) ** 2 + (xx - center) ** 2) / (2 * 2.0 ** 2))
+        out = identity.apply(star)
+        assert np.isclose(np.sum(out * yy) / np.sum(out), center, atol=1E-3)
+        assert np.isclose(np.sum(out * xx) / np.sum(out), center, atol=1E-3)
