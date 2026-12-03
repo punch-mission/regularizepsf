@@ -1,0 +1,1 @@
+``ArrayPSFTransform.apply`` now normalizes the patch overlap itself, so ``normalization_coefficient`` defaults to 1. Callers that passed ``(8/9)**2`` should stop passing it, otherwise output is about 21% too dark.
